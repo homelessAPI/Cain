@@ -146,7 +146,7 @@ class FetchData:
     # -------------------------
 
     def fetch_events_info(self):
-        response = self.session.get(self.events_url)
+        response = self.session.get(self.events_url, timeout=15)
 
         if response.status_code != 200:
             self.raise_github_error(response, "activity data")
@@ -192,7 +192,8 @@ class FetchData:
                 params={
                     "page": page,
                     "per_page": 100
-                }
+                },
+                timeout=15
             )
 
             if response.status_code != 200:
@@ -213,7 +214,7 @@ class FetchData:
         repo_contents_url = f"https://api.github.com/repos/{self.username}/{repo_name}/git/trees/{branch}?recursive=1"
 
         response = self.session.get(
-            repo_contents_url.format(repo_name=repo_name)
+            repo_contents_url.format(repo_name=repo_name), timeout=15
         )
 
         if response.status_code != 200:
@@ -428,7 +429,7 @@ class FetchData:
                         "per_page": 1
                     },
                     headers=headers,
-                    timeout=12
+                    timeout=15
                 )
                 counts[label] = (
                     response.json().get("total_count", 0)
@@ -449,7 +450,7 @@ class FetchData:
             response = self.session.get(
                 f"https://github.com/{self.username}",
                 headers={"User-Agent": "Cain-GitHub-Analyzer"},
-                timeout=12
+                timeout=15
             )
             if response.status_code != 200:
                 return None
@@ -491,7 +492,15 @@ class FetchData:
 
         for repo in repos_list:
             readme_url = f"https://api.github.com/repos/{self.username}/{repo['Repo_name']}/readme"
-            readme_response = self.session.get(readme_url)
+            readme_response = self.session.get(readme_url, timeout=15)
+
+            if readme_response.status_code == 404:
+                Readme_dict[repo["Repo_name"]] = {}
+                continue
+
+            if readme_response.status_code != 200:
+                self.raise_github_error(readme_response, "README data")
+
             Readme_dict[repo["Repo_name"]] = readme_response.json()
 
         for repo_name, readme_data in Readme_dict.items():
@@ -508,4 +517,11 @@ class FetchData:
 
         return Readme_Content
 
-    
+    def check_github_auth(self):
+        response = self.session.get(
+            "https://api.github.com/rate_limit",
+            timeout=15
+        )
+
+        print("Status:", response.status_code)
+        print("Rate limit:", response.json().get("rate"))
