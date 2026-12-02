@@ -3,12 +3,26 @@ from datetime import datetime, timedelta, timezone
 import requests
 import base64
 import re
-
+import os
 
 class FetchData:
 
     def __init__(self, username: str):
         self.username = username
+
+        self.session = requests.Session()
+
+        github_token = os.getenv("GITHUB_TOKEN")
+
+        if github_token:
+            self.session.headers.update({
+                "Authorization": f"Bearer {github_token}"
+            })
+
+        self.session.headers.update({
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28"
+        })
 
         self.url = f"https://api.github.com/users/{username}"
         self.events_url = f"https://api.github.com/users/{username}/events"
@@ -77,7 +91,7 @@ class FetchData:
 
     def fetch_user_info(self):
         try:
-            response = requests.get(self.url, timeout=15)
+            response = self.session.get(self.url, timeout=15)
         except requests.RequestException as error:
             raise HTTPException(
                 status_code=503,
@@ -132,7 +146,7 @@ class FetchData:
     # -------------------------
 
     def fetch_events_info(self):
-        response = requests.get(self.events_url)
+        response = self.session.get(self.events_url)
 
         if response.status_code != 200:
             self.raise_github_error(response, "activity data")
@@ -173,7 +187,7 @@ class FetchData:
         all_repos = []
 
         while True:
-            response = requests.get(
+            response = self.session.get(
                 self.repos_url,
                 params={
                     "page": page,
@@ -198,7 +212,7 @@ class FetchData:
         branch = "main"  
         repo_contents_url = f"https://api.github.com/repos/{self.username}/{repo_name}/git/trees/{branch}?recursive=1"
 
-        response = requests.get(
+        response = self.session.get(
             repo_contents_url.format(repo_name=repo_name)
         )
 
@@ -273,7 +287,7 @@ class FetchData:
             )
 
             try:
-                response = requests.get(
+                response = self.session.get(
                     commits_url,
                     params={
                         "since": since.isoformat(),
@@ -368,7 +382,7 @@ class FetchData:
             )
 
             try:
-                response = requests.get(
+                response = self.session.get(
                     tree_url,
                     params={"recursive": "1"},
                     timeout=15
@@ -407,7 +421,7 @@ class FetchData:
 
         for label, qualifier in [("total", ""), ("merged", " is:merged")]:
             try:
-                response = requests.get(
+                response = self.session.get(
                     url,
                     params={
                         "q": f"author:{self.username} is:pr{qualifier}",
@@ -432,7 +446,7 @@ class FetchData:
         Inspect the public profile page and return None if unavailable.
         """
         try:
-            response = requests.get(
+            response = self.session.get(
                 f"https://github.com/{self.username}",
                 headers={"User-Agent": "Cain-GitHub-Analyzer"},
                 timeout=12
@@ -477,7 +491,7 @@ class FetchData:
 
         for repo in repos_list:
             readme_url = f"https://api.github.com/repos/{self.username}/{repo['Repo_name']}/readme"
-            readme_response = requests.get(readme_url)
+            readme_response = self.session.get(readme_url)
             Readme_dict[repo["Repo_name"]] = readme_response.json()
 
         for repo_name, readme_data in Readme_dict.items():
